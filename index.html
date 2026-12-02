@@ -87,7 +87,7 @@ input:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var
           <input type="date" id="tarikh">
           <button class="b" id="today" type="button">Hari ini</button>
         </div>
-        <input id="teks" autocomplete="off" spellcheck="false" placeholder="cth: 13/10/2026 atau 13 OKT 2026" hidden>
+        <input id="teks" autocomplete="off" spellcheck="false" placeholder="Baris atas: taip apa saja" hidden>
         <div class="row" id="bbdRow" hidden>
           <input type="date" id="bbd" aria-label="Tarikh BBD">
         </div>
@@ -95,6 +95,7 @@ input:focus-visible,button:focus-visible{outline:3px solid color-mix(in srgb,var
       </div>
       <div class="mfgOnly"><label for="kod">Kod</label><input id="kod" autocomplete="off" spellcheck="false"></div>
       <div class="mfgOnly"><label for="berat">Berat</label><input id="berat" autocomplete="off" spellcheck="false"></div>
+      <div class="full textOnly" hidden><label for="teks2">Baris bawah</label><input id="teks2" autocomplete="off" spellcheck="false" placeholder="Baris bawah: taip apa saja (boleh kosong)"></div>
       <div class="full bbdOnly" hidden><label for="batch">Batch</label><input id="batch" autocomplete="off" spellcheck="false" placeholder="cth: 6KO1"></div>
       <div>
         <label for="top">Kedudukan / margin atas (cm)</label>
@@ -175,12 +176,13 @@ function applyPos(){
 }
 function setMode(m){
   mode=m==='text'||m==='bbd'?m:'date';
-  const bbd=mode==='bbd';
+  const bbd=mode==='bbd',txt=mode==='text';
   $('dateRow').hidden=mode!=='date';$('teks').hidden=mode!=='text';$('bbdRow').hidden=!bbd;
-  $('mfgWrap').hidden=bbd;
-  for(const e of document.querySelectorAll('.mfgOnly'))e.hidden=bbd;
+  $('mfgWrap').hidden=bbd||txt;
+  for(const e of document.querySelectorAll('.mfgOnly'))e.hidden=bbd||txt;
+  for(const e of document.querySelectorAll('.textOnly'))e.hidden=!txt;
   for(const e of document.querySelectorAll('.bbdOnly'))e.hidden=!bbd;
-  $('lblT').textContent=bbd?'Tarikh BBD':'Tarikh MFG';
+  $('lblT').textContent=bbd?'Tarikh BBD':txt?'Baris atas':'Tarikh MFG';
   $('lblT').htmlFor=mode==='date'?'tarikh':mode==='text'?'teks':'bbd';
   applyPos();
   for(const b of document.querySelectorAll('#seg .b'))b.classList.toggle('on',b.dataset.m===mode);
@@ -189,6 +191,7 @@ function load(){
   let s={};try{s=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
   $('tarikh').value='';
   $('teks').value='';
+  $('teks2').value='';
   $('bbd').value='';
   $('batch').value=s.batch!=null?s.batch:'';
   if(s.pos&&s.pos.mfg&&s.pos.bbd)pos=s.pos;else if(s.top!=null)pos.mfg.t=String(s.top);
@@ -202,12 +205,14 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify({mode,rot2:rot,pos,b
 const tarikhVal=()=>mode==='date'?fmt($('tarikh').value):mode==='bbd'?fmt($('bbd').value):$('teks').value.trim();
 
 function read(){
-  const p=pos[pk()],centre=p.c,top=centre?0:parseFloat(p.t),c=parseInt($('copies').value,10),tv=tarikhVal(),bbd=mode==='bbd';
-  const r={l1:bbd?tv:($('mfg').checked?'MFG ':'')+tv,
-    l2:bbd?$('batch').value.trim():$('kod').value.trim()+'    '+$('berat').value.trim(),
-    name:(bbd?'BBD ':'')+(bbd?tv:($('mfg').checked?'MFG ':'')+tv),
+  const p=pos[pk()],centre=p.c,top=centre?0:parseFloat(p.t),c=parseInt($('copies').value,10),tv=tarikhVal(),bbd=mode==='bbd',txt=mode==='text';
+  const t1=$('teks').value,t2=$('teks2').value;
+  const r={l1:bbd?tv:txt?t1:($('mfg').checked?'MFG ':'')+tv,
+    l2:bbd?$('batch').value.trim():txt?t2:$('kod').value.trim()+'    '+$('berat').value.trim(),
+    name:bbd?'BBD '+tv:txt?(t1.trim()||t2.trim()):($('mfg').checked?'MFG ':'')+tv,
     top,centre,copies:isNaN(c)||c<1?1:Math.min(c,500),err:''};
-  if(!tv)r.err=bbd?'Pilih tarikh BBD dulu.':mode==='date'?'Pilih tarikh MFG dulu.':'Taip tarikh / teks MFG dulu.';
+  if(txt){if(!t1.trim()&&!t2.trim())r.err='Taip sekurang-kurangnya satu baris.'}
+  else if(!tv)r.err=bbd?'Pilih tarikh BBD dulu.':'Pilih tarikh MFG dulu.';
   else if(bbd&&!$('batch').value.trim())r.err='Batch kosong.';
   else if(!bbd&&(!$('kod').value.trim()||!$('berat').value.trim()))r.err='Kod atau berat kosong.';
   else if(!centre&&(isNaN(top)||top<0||top>1.2))r.err='Margin atas mesti antara 0 hingga 1.2 cm.';
@@ -222,9 +227,9 @@ function draw(cv,r,dpmm){
   const x=r.centre?0:LEFT*dpmm,w=(r.centre?W:W-LEFT-RIGHT)*dpmm,y=t*dpmm;
   g.fillStyle='#000';g.textAlign='center';g.textBaseline='middle';
   g.font='700 '+(PT14*dpmm)+'px '+FONT;
-  const cx=x+w/2;
-  g.fillText(r.l1,cx,y+ROW*0.5*dpmm+0.2*dpmm);
-  g.fillText(r.l2,cx,y+ROW*1.5*dpmm+0.2*dpmm);
+  const cx=x+w/2,a=r.l1.trim()!=='',b=r.l2.trim()!=='';
+  if(a&&b){g.fillText(r.l1,cx,y+ROW*0.5*dpmm+0.2*dpmm);g.fillText(r.l2,cx,y+ROW*1.5*dpmm+0.2*dpmm)}
+  else if(a||b){g.fillText(a?r.l1:r.l2,cx,y+ROW*dpmm+0.2*dpmm)}
   return cv;
 }
 
@@ -325,7 +330,7 @@ $('seg').addEventListener('click',e=>{const m=e.target.dataset&&e.target.dataset
 $('top').addEventListener('input',()=>{const v=$('top').value;if(v!==''){pos[pk()]={c:false,t:v};$('top').placeholder=''}save()});
 $('mfg').addEventListener('change',()=>{save();render()});
 $('rotseg').addEventListener('click',e=>{const v=e.target.dataset&&e.target.dataset.r;if(v!=null){setRot(v);save()}});
-for(const id of['tarikh','teks','bbd','batch','kod','berat','top','copies']){
+for(const id of['tarikh','teks','teks2','bbd','batch','kod','berat','top','copies']){
   $(id).addEventListener('input',render);
   $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();framed?doPdf():doPrint()}});
 }
